@@ -1,0 +1,45 @@
+services:
+  db:
+    image: postgres:15-alpine
+    container_name: fleet_postgres
+    environment:
+      - POSTGRES_USER=fleet_user
+      - POSTGRES_PASSWORD=fleet_pass
+      - POSTGRES_DB=fleet_db
+    ports:
+      - "5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U fleet_user -d fleet_db"]
+      interval: 2s
+      timeout: 5s
+      retries: 5
+
+  cloud-api:
+    build: ./cloud_backend
+    container_name: fleet_api
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      - DATABASE_URL=postgresql://fleet_user:fleet_pass@db:5432/fleet_db
+    ports:
+      - "8000:8000"
+    restart: unless-stopped
+
+  robot-sim:
+    build: .
+    container_name: turtlebot_sim
+    depends_on:
+      - cloud-api
+    environment:
+      - API_URL=http://cloud-api:8000
+      - LIBGL_ALWAYS_SOFTWARE=1
+    volumes:
+      - ./ros2_ws/src:/ros2_ws/src
+    tty: true
+    stdin_open: true
+
+volumes:
+  pgdata:
